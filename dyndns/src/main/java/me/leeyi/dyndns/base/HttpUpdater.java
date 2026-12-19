@@ -9,15 +9,15 @@ import java.net.http.HttpResponse.BodyHandlers;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import me.leeyi.dyndns.InvalidConfigException;
 
 public abstract class HttpUpdater extends DNSUpdater {
   public HttpUpdater(
-    final @NotNull JavaPlugin parent,
-    final @NotNull ConfigurationSection config
+    final @NonNull JavaPlugin parent,
+    final @NonNull ConfigurationSection config
   ) throws InvalidConfigException {
     super(parent, config);
   }

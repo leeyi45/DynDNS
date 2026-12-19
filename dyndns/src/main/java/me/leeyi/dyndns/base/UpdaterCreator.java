@@ -2,14 +2,14 @@ package me.leeyi.dyndns.base;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 import me.leeyi.dyndns.InvalidConfigException;
 
 @FunctionalInterface
 public interface UpdaterCreator {
   public DNSUpdater create(
-    final @NotNull JavaPlugin parent,
-    final @NotNull ConfigurationSection config
+    final @NonNull JavaPlugin parent,
+    final @NonNull ConfigurationSection config
   ) throws InvalidConfigException;
 }

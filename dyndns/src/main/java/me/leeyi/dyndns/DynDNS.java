@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -21,8 +22,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -43,7 +44,7 @@ public class DynDNS extends JavaPlugin {
   private Logger logger;
 
   private int reloadCommandHandler(final CommandContext<CommandSourceStack> ctx) {
-    final String protocol = ctx.getArgument("protocol", String.class);
+    final String protocol = StringArgumentType.getString(ctx, "protocol");
     final CommandSender sender = ctx.getSource().getSender();
 
     if (!updaterCreators.containsKey(protocol)) {
@@ -89,25 +90,27 @@ public class DynDNS extends JavaPlugin {
   }
 
   private final LiteralArgumentBuilder<CommandSourceStack> createProtocolCommand(
-    final @NotNull String name,
+    final @NonNull String name,
     final BiFunction<DNSUpdater, CommandSender, Integer> handler
   ) {
     return Commands.literal(name)
-      .then(Commands.argument("protocol", StringArgumentType.word()))
-      .executes(ctx -> {
-        final String protocol = ctx.getArgument("protocol", String.class);
-        final CommandSender sender = ctx.getSource().getSender();
+      .then(
+        Commands.argument("protocol", Objects.requireNonNull(StringArgumentType.word()))
+          .executes(ctx -> {
+            final String protocol = StringArgumentType.getString(ctx, "protocol");
+            final CommandSender sender = ctx.getSource().getSender();
 
-        if (!updaterCreators.containsKey(protocol)) {
-          sender.sendPlainMessage(String.format("Unknown protocol \"%s\".", protocol));
-        } else if (!updaters.containsKey(protocol)) {
-          sender.sendPlainMessage(String.format("Protocol \"%s\" was not initialized.", protocol));
-        } else {
-          final DNSUpdater updater = updaters.get(protocol);
-          return handler.apply(updater, sender);
-        }
-        return 1;
-      });
+            if (!updaterCreators.containsKey(protocol)) {
+              sender.sendPlainMessage(String.format("Unknown protocol \"%s\".", protocol));
+            } else if (!updaters.containsKey(protocol)) {
+              sender.sendPlainMessage(String.format("Protocol \"%s\" was not initialized.", protocol));
+            } else {
+              final DNSUpdater updater = updaters.get(protocol);
+              return handler.apply(updater, sender);
+            }
+            return 1;
+          })
+      );
   }
 
   /**
@@ -123,12 +126,12 @@ public class DynDNS extends JavaPlugin {
   private final HttpClient httpClient = HttpClient.newHttpClient();
 
   private final ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
-  private @Nullable ScheduledFuture<?> updateTask;
+  private ScheduledFuture<?> updateTask;
 
   /**
    * The main update loop that triggers regularly if scheduled or as a once off.
    */
-  private final void retrieveIpAndUpdateDns(final @NotNull URI ipApiAddress) {
+  private final void retrieveIpAndUpdateDns(final @NonNull URI ipApiAddress) {
     try {
       final HttpRequest req = HttpRequest.newBuilder(ipApiAddress)
         .GET()
@@ -141,30 +144,32 @@ public class DynDNS extends JavaPlugin {
         return;
       }
 
-      try {
-        final InetAddress newIp = InetAddress.ofLiteral(resp.body().strip());
+      InetAddress newIp; 
         
-        if (this.lastRetrievedIp != null && this.lastRetrievedIp.equals(newIp)) {
-          logger.info(String.format("New IP %s is the same as last received IP, not proceeding with updates.", newIp.getHostAddress()));
-          return;
-        } else {
-          logger.info(String.format("IP retrieved from %s: %s", ipApiAddress, newIp.getHostAddress()));
-          this.lastRetrievedIp = newIp;
-        }
-
-        for (DNSUpdater updater : updaters.values()) {
-          if (updater.isEnabled()) {
-            executorService.schedule(() -> { updater.updateDns(newIp); }, 0L, TimeUnit.SECONDS);
-          }
-        }
+      try {
+        newIp = InetAddress.ofLiteral(resp.body().strip());
       } catch (IllegalArgumentException _) {
         logger.severe(String.format("%s did not return a valid IP address", ipApiAddress));
         return;
       }
+
+      if (this.lastRetrievedIp != null && this.lastRetrievedIp.equals(newIp)) {
+        logger.info(String.format("New IP %s is the same as last received IP, not proceeding with updates.", newIp.getHostAddress()));
+        return;
+      } else {
+        logger.info(String.format("IP retrieved from %s: %s", ipApiAddress, newIp.getHostAddress()));
+        this.lastRetrievedIp = newIp;
+      }
+
+      for (DNSUpdater updater : updaters.values()) {
+        if (updater.isEnabled()) {
+          executorService.schedule(() -> { updater.updateDns(newIp); }, 0L, TimeUnit.SECONDS);
+        }
+      }
     } catch (IOException e) {
       logger.severe(String.format("HTTP request to %s failed with IOException: %s", ipApiAddress, e.getMessage()));
-    } catch (InterruptedException e) {
-      logger.severe("HTTP request to %s was cancelled.");
+    } catch (InterruptedException _) {
+      logger.severe(String.format("HTTP request to %s was cancelled.", ipApiAddress));
     }
   }
 
@@ -225,12 +230,14 @@ public class DynDNS extends JavaPlugin {
         )
         .then(
           Commands.literal("reload")
-            .then(Commands.argument("protocol", StringArgumentType.word()))
-            .executes(this::reloadCommandHandler)
+            .then(
+              Commands.argument("protocol", Objects.requireNonNull(StringArgumentType.word()))
+                .executes(this::reloadCommandHandler)
+            )
         )
         .build();
 
-      commands.registrar().register(command);
+      commands.registrar().register(Objects.requireNonNull(command));
     });
 
     final FileConfiguration config = getConfig();
@@ -243,7 +250,7 @@ public class DynDNS extends JavaPlugin {
       this.updateInterval = rawUpdateInterval;
     }
 
-    final @NotNull String rawIpApi = config.getString("api_address", "https://api.ipify.org");
+    final String rawIpApi = config.getString("api_address", "https://api.ipify.org");
 
     URI ipApiAddress;
     try {
@@ -253,12 +260,10 @@ public class DynDNS extends JavaPlugin {
       return;
     }
 
-    if (ipApiAddress != null) {
-      if (updateInterval != -1) {
-        updateTask = executorService.scheduleAtFixedRate(() -> { this.retrieveIpAndUpdateDns(ipApiAddress); }, 0L, updateInterval, TimeUnit.SECONDS);
-      } else {
-        executorService.submit(() -> { this.retrieveIpAndUpdateDns(ipApiAddress); });
-      }
+    if (updateInterval != -1) {
+      updateTask = executorService.scheduleAtFixedRate(() -> { this.retrieveIpAndUpdateDns(ipApiAddress); }, 0L, updateInterval, TimeUnit.SECONDS);
+    } else {
+      executorService.submit(() -> { this.retrieveIpAndUpdateDns(ipApiAddress); });
     }
   }
 

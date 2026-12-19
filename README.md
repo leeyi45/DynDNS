@@ -26,7 +26,7 @@ The `interval` setting controls how often the API will be polled for the IP addr
 ```yml
 # config.yml
 api_address: https://api.ipify.org
-interval: 1000 # 1000 seconds
+interval: 1000 # Request the public IP every 1000 seconds
 
 cloudflare:
   enabled: true # True if omitted. Set to false to disable.
